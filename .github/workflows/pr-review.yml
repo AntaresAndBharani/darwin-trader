@@ -126,19 +126,27 @@ jobs:
           gh pr view "$PR_NUMBER" -R "$REPO" --json number,title,body,url,headRefName,baseRefName,comments > pr_meta.json
           gh pr diff "$PR_NUMBER" -R "$REPO" > pr_diff.txt
 
-      - name: Run PR Review & Auto-Fix (Claude Opus 5.5 High)
+      - name: Run PR Review & Auto-Fix (Claude Opus 5.5 High + Opus Advisor)
         if: steps.meta.outputs.skip != 'true' && steps.meta.outputs.merge_only != 'true'
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.ORCHESTRATION_PAT || secrets.GITHUB_TOKEN }}
+          settings: '{"advisorModel": "opus"}'
           prompt: |
             Read and follow all instructions in .github/workflows/prompts/pr-review.md.
-            Review the PR, automatically fix any code/test/lint issues you find in the working tree, verify the test suite passes, and write your final output to pr_review_output.json.
-          claude_args: '--model claude-opus-5-5 --effort high --allowedTools "Read,Write,Edit,MultiEdit,Grep,Glob,Bash"'
+            Review the PR synchronously in the foreground (do not spawn subagents or background Bash tasks), consult the server-side Opus advisor on complex architectural or blocking decisions, automatically fix any code/test/lint issues you find in the working tree, verify the test suite passes, and write your final output to pr_review_output.json in the repository root.
+          claude_args: '--model claude-opus-5-5 --effort high --advisor opus --permission-mode default --allowedTools "Read,Write,Edit,MultiEdit,Grep,Glob,Bash" --disallowedTools "Agent,Task"'
           additional_permissions: |
             actions: read
+
+      - name: Fail when review produced no verdict
+        if: steps.meta.outputs.skip != 'true' && steps.meta.outputs.merge_only != 'true' && steps.claude.outcome == 'success' && hashFiles('pr_review_output.json') == ''
+        run: |
+          echo "::error::Claude review finished without writing pr_review_output.json; no verdict was posted."
+          gh pr comment "$PR_NUMBER" -R "$REPO" --body "⚠️ **PR Review Failed:** Claude Opus 5.5 finished without writing \`pr_review_output.json\`, so no verdict or auto-merge was applied. Re-run the \`PR Review\` workflow to retry." || true
+          exit 1
 
       - name: Commit auto-fixes, apply verdict, and prepare merge
         id: verdict_step
