@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **PR Review Workflow Opus Advisor Mode & Headless CI Hardening (`v1.2.0`)**: Upgraded `.github/workflows/pr-review.yml` and `.github/workflows/prompts/pr-review.md` to enable Claude Opus 5.5 (High) + Opus Advisor Mode (`--advisor opus`, `settings: '{"advisorModel": "opus"}'`), backported `v1.1.0` headless CI hardening (`--permission-mode default`, `--disallowedTools "Agent,Task"`, synchronous foreground execution, and missing-verdict fail-fast PR comment guard), and updated `strategy_engine/tests/test_pr_review_workflow.py`.
+
 ### Fixed
 - **Strategy Backtest Live Progress Feedback & Black-Screen Crash Resilience (`005-backtest-progress-resilience`)**:
   - Added live per-ticker backtest progress tracking (`_backtest_state` under `_yahoo_lock` and `GET /api/v1/yahoo/strategies/backtest/status`) in `api_gateway/routes_yahoo.py` and `progress_callback` telemetry hooks in `strategy_engine/yahoo_backtester.py` (`run_yahoo_portfolio_backtest`).

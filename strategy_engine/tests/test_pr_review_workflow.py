@@ -156,7 +156,7 @@ def test_us2_merge_only_fast_path_routing_and_step_guards(workflow_doc: dict[str
         "Set up Node.js 20",
         "Install Frontend dependencies",
         "Fetch PR context",
-        "Run PR Review & Auto-Fix (Claude Opus 5.5 High)",
+        "Run PR Review & Auto-Fix (Claude Opus 5.5 High + Opus Advisor)",
     }
     steps = _get_steps(workflow_doc)
     matched_names = set()
@@ -259,3 +259,24 @@ def test_us3_merge_guards_against_unreviewed_head_commits(workflow_doc: dict[str
 
     story_cond = str(_get_step_by_id(workflow_doc, "close_story_step").get("if", ""))
     assert "steps.merge_step.outputs.merged == 'true'" in story_cond
+
+
+def test_v120_advisor_mode_and_headless_ci_hardening(
+    workflow_doc: dict[str, Any], workflow_raw: str
+) -> None:
+    """v1.2.0: Opus 5.5 High + Opus Advisor Mode, headless CI hardening, and prompt guidance."""
+    claude_step = _get_step_by_id(workflow_doc, "claude")
+    with_cfg = claude_step.get("with", {})
+    assert with_cfg.get("settings") == '{"advisorModel": "opus"}'
+    claude_args = str(with_cfg.get("claude_args", ""))
+    assert "--model claude-opus-5-5 --effort high --advisor opus" in claude_args
+    assert "--permission-mode default" in claude_args
+    assert '--disallowedTools "Agent,Task"' in claude_args
+    assert "synchronously in the foreground" in str(with_cfg.get("prompt", ""))
+    assert "Fail when review produced no verdict" in workflow_raw
+
+    prompt_path = REPO_ROOT / ".github" / "workflows" / "prompts" / "pr-review.md"
+    prompt_text = prompt_path.read_text(encoding="utf-8")
+    assert "Advisor Mode Guidance" in prompt_text
+    assert "run_in_background" in prompt_text
+    assert "pr_review_output.json" in prompt_text
